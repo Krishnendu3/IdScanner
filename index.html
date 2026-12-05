@@ -1,0 +1,2449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="CardScan" />
+  <meta name="theme-color" content="#F2F2F7" />
+  <title>CardScan</title>
+
+  <style>
+    :root {
+      --bg-stage: #F2F2F7;
+      --text-primary: #1C1C1E;
+      --text-secondary: rgba(60, 60, 67, 0.65);
+      --glass-bg: rgba(255, 255, 255, 0.74);
+      --glass-border-top: rgba(255, 255, 255, 0.95);
+      --glass-border-bottom: rgba(0, 0, 0, 0.08);
+      --glass-shadow: 0 10px 28px rgba(0, 0, 0, 0.09), 0 2px 6px rgba(0, 0, 0, 0.04);
+      --sheet-bg: #FFFFFF;
+      --sheet-shadow: 0 14px 36px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
+      --accent: #007AFF;
+      --danger: #FF3B30;
+      --modal-surface: #FFFFFF;
+      --group-bg: #F2F2F7;
+      --separator: rgba(60, 60, 67, 0.16);
+      --seg-bg: rgba(118, 118, 128, 0.12);
+      --seg-thumb: #FFFFFF;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-stage);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Offscreen iOS Safari-safe file inputs (never display:none) */
+    .offscreen-file-input {
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Specular Liquid Glass Chrome */
+    .liquid-glass {
+      position: relative;
+      background: var(--glass-bg);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      box-shadow: var(--glass-shadow);
+      border: 1px solid transparent;
+      background-clip: padding-box;
+    }
+
+    .liquid-glass::before {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      padding: 1px;
+      background: linear-gradient(
+        145deg,
+        var(--glass-border-top) 0%,
+        rgba(255, 255, 255, 0.18) 50%,
+        var(--glass-border-bottom) 100%
+      );
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+    }
+
+    /* Main Workspace */
+    #app-workspace {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      padding-top: max(10px, env(safe-area-inset-top));
+      padding-bottom: max(12px, env(safe-area-inset-bottom));
+      padding-left: max(14px, env(safe-area-inset-left));
+      padding-right: max(14px, env(safe-area-inset-right));
+    }
+
+    /* Top Bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 30;
+      flex-shrink: 0;
+    }
+
+    .glass-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 13px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s ease;
+    }
+
+    .glass-pill:active, .glass-circle:active, .dock-btn:active, .ctx-btn:active {
+      transform: scale(0.95);
+    }
+
+    .glass-circle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      color: var(--text-primary);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s ease;
+    }
+
+    .glass-circle.disabled, .dock-btn.disabled {
+      opacity: 0.38;
+      pointer-events: none;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #FF9500;
+      flex-shrink: 0;
+    }
+
+    .status-dot.connected {
+      background: #34C759;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Center Paper Stage */
+    #stage-viewport {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+      padding: 16px 6px;
+    }
+
+    #paper-sheet {
+      position: relative;
+      background: var(--sheet-bg);
+      box-shadow: var(--sheet-shadow);
+      touch-action: none;
+      overflow: visible;
+      transition: width 0.2s ease, height 0.2s ease;
+    }
+
+    #safe-margin-guide {
+      position: absolute;
+      border: 1px dashed rgba(0, 0, 0, 0.16);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .snap-line-v {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 1px;
+      background: var(--accent);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 25;
+      transition: opacity 0.08s ease;
+    }
+
+    .snap-line-h {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 1px;
+      background: var(--accent);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 25;
+      transition: opacity 0.08s ease;
+    }
+
+    .snap-line-v.visible, .snap-line-h.visible {
+      opacity: 0.85;
+    }
+
+    #empty-hint {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      color: rgba(0, 0, 0, 0.30);
+      pointer-events: none;
+      text-align: center;
+      padding: 20px;
+    }
+
+    #empty-hint span {
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    /* Placed Cards on Sheet */
+    .placed-card {
+      position: absolute;
+      transform-origin: center center;
+      touch-action: none;
+      cursor: grab;
+      z-index: 10;
+    }
+
+    .placed-card img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      pointer-events: none;
+    }
+
+    .placed-card.trim-border img {
+      outline: 0.5pt solid rgba(0, 0, 0, 0.45);
+      outline-offset: -0.5pt;
+    }
+
+    .placed-card.selected {
+      z-index: 20;
+    }
+
+    .placed-card.selected::after {
+      content: "";
+      position: absolute;
+      inset: -1.5px;
+      border: 1.5px solid var(--accent);
+      pointer-events: none;
+    }
+
+    /* Corner Resize Handle (active when ID Size Lock is OFF) */
+    .card-resize-handle {
+      position: absolute;
+      right: -14px;
+      bottom: -14px;
+      width: 28px;
+      height: 28px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      cursor: nwse-resize;
+      z-index: 30;
+    }
+
+    .placed-card.selected.unlocked .card-resize-handle {
+      display: flex;
+    }
+
+    .card-resize-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 2.5px solid var(--accent);
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
+      pointer-events: none;
+    }
+
+    /* Contextual Floating Pill */
+    #context-pill {
+      position: absolute;
+      display: none;
+      align-items: center;
+      gap: 14px;
+      padding: 7px 15px;
+      border-radius: 999px;
+      z-index: 40;
+      white-space: nowrap;
+      transform: translateX(-50%);
+    }
+
+    #context-pill.visible {
+      display: inline-flex;
+      animation: popIn 0.16s cubic-bezier(0.2, 0.9, 0.3, 1);
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: translateX(-50%) scale(0.92); }
+      to   { opacity: 1; transform: translateX(-50%) scale(1); }
+    }
+
+    .ctx-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      background: none;
+      border: none;
+      padding: 0;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
+    .ctx-btn.active {
+      color: var(--accent);
+    }
+
+    .ctx-btn.danger {
+      color: var(--danger);
+    }
+
+    .ctx-btn span {
+      font-size: 9.5px;
+      font-weight: 500;
+      letter-spacing: -0.01em;
+    }
+
+    /* Bottom Floating Dock */
+    .bottom-dock-wrap {
+      display: flex;
+      justify-content: center;
+      z-index: 30;
+      flex-shrink: 0;
+    }
+
+    .bottom-dock {
+      display: inline-flex;
+      align-items: center;
+      gap: 24px;
+      padding: 9px 24px;
+      border-radius: 999px;
+    }
+
+    .dock-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      background: none;
+      border: none;
+      padding: 0;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
+    .dock-btn span {
+      font-size: 10px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    /* Modals & Apple InsetGrouped Half-Sheets */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.36);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 100;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .apple-sheet {
+      width: 100%;
+      max-width: 520px;
+      background: var(--group-bg);
+      border-top-left-radius: 22px;
+      border-top-right-radius: 22px;
+      padding-bottom: max(20px, env(safe-area-inset-bottom));
+      max-height: 86vh;
+      overflow-y: auto;
+      box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.16);
+      animation: slideUp 0.22s cubic-bezier(0.2, 0.85, 0.3, 1);
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(100%); }
+      to   { transform: translateY(0); }
+    }
+
+    .sheet-grabber {
+      width: 36px;
+      height: 5px;
+      border-radius: 3px;
+      background: rgba(128, 128, 128, 0.38);
+      margin: 8px auto 4px;
+    }
+
+    .sheet-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 18px 12px;
+    }
+
+    .sheet-title {
+      font-size: 17px;
+      font-weight: 600;
+    }
+
+    .sheet-done-btn {
+      background: none;
+      border: none;
+      color: var(--accent);
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 4px 6px;
+    }
+
+    .group-label {
+      font-size: 12px;
+      font-weight: 500;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      padding: 12px 20px 6px;
+      letter-spacing: 0.02em;
+    }
+
+    .inset-group {
+      margin: 0 16px;
+      background: var(--modal-surface);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .group-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      font-size: 15px;
+      border-bottom: 0.5px solid var(--separator);
+    }
+
+    .group-row:last-child {
+      border-bottom: none;
+    }
+
+    .group-action-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 16px;
+      background: none;
+      border: none;
+      border-bottom: 0.5px solid var(--separator);
+      color: var(--accent);
+      font-size: 15px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .group-action-btn:last-child {
+      border-bottom: none;
+    }
+
+    .group-action-btn:active {
+      background: rgba(128, 128, 128, 0.08);
+    }
+
+    /* iOS Segmented Control */
+    .ios-segmented {
+      display: flex;
+      background: var(--seg-bg);
+      padding: 2px;
+      border-radius: 9px;
+      margin: 10px 14px;
+    }
+
+    .ios-seg-btn {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 4px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .ios-seg-btn.active {
+      background: var(--seg-thumb);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    }
+
+    .mm-input {
+      width: 86px;
+      text-align: right;
+      border: 1px solid var(--separator);
+      background: var(--group-bg);
+      color: var(--text-primary);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 15px;
+      font-variant-numeric: tabular-nums;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .ip-input {
+      flex: 1;
+      border: 1px solid var(--separator);
+      background: var(--group-bg);
+      color: var(--text-primary);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 15px;
+      margin-left: 12px;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    /* Fullscreen True-Black 4-Corner Crop Modal */
+    #crop-modal {
+      position: fixed;
+      inset: 0;
+      background: #000000;
+      z-index: 200;
+      display: none;
+      flex-direction: column;
+      padding-top: max(10px, env(safe-area-inset-top));
+      padding-bottom: max(16px, env(safe-area-inset-bottom));
+    }
+
+    #crop-modal.open {
+      display: flex;
+    }
+
+    .crop-top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 16px 12px;
+      z-index: 10;
+    }
+
+    .crop-pill-btn {
+      background: rgba(44, 44, 46, 0.82);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #FFFFFF;
+      border-radius: 999px;
+      padding: 7px 15px;
+      font-size: 14px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    .crop-done-btn {
+      background: var(--accent);
+      border: none;
+      color: #FFFFFF;
+      border-radius: 999px;
+      padding: 7px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    #crop-stage {
+      flex: 1;
+      position: relative;
+      margin: 0 12px;
+      touch-action: none;
+      overflow: hidden;
+    }
+
+    #crop-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .corner-handle {
+      position: absolute;
+      width: 44px;
+      height: 44px;
+      margin-left: -22px;
+      margin-top: -22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      cursor: grab;
+      z-index: 15;
+    }
+
+    .corner-handle-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 3px solid var(--accent);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+      pointer-events: none;
+    }
+
+    #loupe-canvas {
+      position: absolute;
+      width: 108px;
+      height: 108px;
+      margin-left: -54px;
+      margin-top: -54px;
+      border-radius: 50%;
+      border: 2.5px solid #FFFFFF;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+      display: none;
+      z-index: 30;
+    }
+
+    .crop-filter-bar {
+      padding: 12px 24px 4px;
+    }
+
+    .crop-filter-bar .ios-segmented {
+      background: rgba(118, 118, 128, 0.32);
+      margin: 0;
+    }
+
+    .crop-filter-bar .ios-seg-btn {
+      color: #FFFFFF;
+    }
+
+    .crop-filter-bar .ios-seg-btn.active {
+      background: #636366;
+    }
+
+    /* Toast Notification */
+    #toast {
+      position: fixed;
+      top: max(58px, calc(env(safe-area-inset-top) + 46px));
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 300;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Dedicated AirPrint Container */
+    #print-mount {
+      display: none;
+    }
+
+    @media print {
+      body, html {
+        background: #FFFFFF !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+      }
+      #app-workspace, .modal-backdrop, #crop-modal, #toast {
+        display: none !important;
+      }
+      #print-mount {
+        display: block !important;
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      #print-mount img {
+        display: block !important;
+        width: 100% !important;
+        height: 100% !important;
+        object-fit: fill !important;
+      }
+    }
+  </style>
+  <style id="dynamic-print-style"></style>
+</head>
+<body>
+
+  <!-- Dedicated 300 DPI Print Mount -->
+  <div id="print-mount"></div>
+
+  <!-- Offscreen iOS Safari-safe File Inputs (bound via <label for="...">) -->
+  <input type="file" id="input-camera" class="offscreen-file-input" accept="image/*" capture="environment" />
+  <input type="file" id="input-upload" class="offscreen-file-input" accept="image/*" multiple />
+
+  <!-- Main Workspace -->
+  <div id="app-workspace">
+    <header class="top-bar">
+      <!-- HP WebScan / Printer IP Status Pill -->
+      <button class="glass-pill liquid-glass" id="btn-hp-scanner" type="button">
+        <span class="status-dot" id="hp-status-dot"></span>
+        <span id="hp-status-label">HP WebScan</span>
+      </button>
+
+      <!-- Page Format Pill -->
+      <button class="glass-pill liquid-glass" id="btn-page-setup" type="button">
+        <span id="page-format-label" class="tabular">A4 • Portrait</span>
+        <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.6">
+          <path d="M2.5 4.5L6 8L9.5 4.5"/>
+        </svg>
+      </button>
+
+      <!-- Export & AirPrint Buttons -->
+      <div class="top-actions">
+        <button class="glass-circle liquid-glass disabled" id="btn-export" type="button" aria-label="Export">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>
+            <polyline points="16 6 12 2 8 6"/>
+            <line x1="12" y1="2" x2="12" y2="15"/>
+          </svg>
+        </button>
+
+        <button class="glass-circle liquid-glass disabled" id="btn-print" type="button" aria-label="Print">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 6 2 18 2 18 9"/>
+            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+            <rect x="6" y="14" width="12" height="8"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Paper Sheet Stage -->
+    <main id="stage-viewport">
+      <div id="paper-sheet">
+        <div id="safe-margin-guide"></div>
+        <div class="snap-line-v" id="snap-v"></div>
+        <div class="snap-line-h" id="snap-h"></div>
+
+        <div id="empty-hint">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="5" width="20" height="14" rx="2"/>
+            <circle cx="8" cy="11" r="2"/>
+            <path d="M5 16c0-1.5 1.3-2.5 3-2.5s3 1 3 2.5"/>
+            <line x1="14" y1="10" x2="19" y2="10"/>
+            <line x1="14" y1="14" x2="18" y2="14"/>
+          </svg>
+          <span>Capture with Camera or Upload HP Scan</span>
+        </div>
+
+        <!-- Contextual Floating Pill above Selected Card -->
+        <div id="context-pill" class="liquid-glass">
+          <button class="ctx-btn active" id="ctx-id-size" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="5" width="20" height="14" rx="2"/>
+              <circle cx="8" cy="11" r="2"/>
+              <line x1="14" y1="10" x2="19" y2="10"/>
+              <line x1="14" y1="14" x2="18" y2="14"/>
+            </svg>
+            <span>ID Size</span>
+          </button>
+
+          <button class="ctx-btn" id="ctx-rotate" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"/>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+            </svg>
+            <span>Rotate</span>
+          </button>
+
+          <button class="ctx-btn active" id="ctx-trim" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 3" stroke-linecap="round">
+              <rect x="3" y="3" width="18" height="18" rx="2"/>
+            </svg>
+            <span>Trim Line</span>
+          </button>
+
+          <button class="ctx-btn" id="ctx-crop" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"/>
+              <path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"/>
+            </svg>
+            <span>Re-Crop</span>
+          </button>
+
+          <button class="ctx-btn danger" id="ctx-delete" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6"/>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+              <path d="M10 11v6M14 11v6"/>
+            </svg>
+            <span>Delete</span>
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Floating Dock (Native <label> elements for iOS Safari camera/upload reliability) -->
+    <footer class="bottom-dock-wrap">
+      <nav class="bottom-dock liquid-glass">
+        <label class="dock-btn" for="input-camera" role="button" tabindex="0">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+            <circle cx="12" cy="13" r="4"/>
+          </svg>
+          <span>Camera</span>
+        </label>
+
+        <label class="dock-btn" for="input-upload" role="button" tabindex="0">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 7V5a2 2 0 0 1 2-2h2"/>
+            <path d="M17 3h2a2 2 0 0 1 2 2v2"/>
+            <path d="M21 17v2a2 2 0 0 1-2 2h-2"/>
+            <path d="M7 21H5a2 2 0 0 1-2-2v-2"/>
+            <line x1="7" y1="12" x2="17" y2="12"/>
+          </svg>
+          <span>Upload</span>
+        </label>
+
+        <button class="dock-btn disabled" id="dock-align-stack" type="button">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="3" width="16" height="7" rx="1.5"/>
+            <rect x="4" y="14" width="16" height="7" rx="1.5"/>
+          </svg>
+          <span>Stack</span>
+        </button>
+
+        <button class="dock-btn disabled" id="dock-align-side" type="button">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2.5" y="6" width="8" height="12" rx="1.5"/>
+            <rect x="13.5" y="6" width="8" height="12" rx="1.5"/>
+          </svg>
+          <span>Side by Side</span>
+        </button>
+      </nav>
+    </footer>
+  </div>
+
+  <!-- Toast Banner -->
+  <div id="toast" class="liquid-glass"></div>
+
+  <!-- HP WebScan & Upload Modal -->
+  <div class="modal-backdrop" id="modal-hp">
+    <div class="apple-sheet">
+      <div class="sheet-grabber"></div>
+      <div class="sheet-header">
+        <span class="sheet-title">HP Printer & Scan Import</span>
+        <button class="sheet-done-btn" data-close="modal-hp" type="button">Done</button>
+      </div>
+
+      <div class="group-label">Direct Photo / File Import</div>
+      <div class="inset-group">
+        <label class="group-action-btn" for="input-upload" id="hp-upload-label">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+          </svg>
+          <span>Choose Scanned Image or Photo…</span>
+        </label>
+      </div>
+
+      <div class="group-label">HP Embedded WebScan (Local Wi-Fi)</div>
+      <div class="inset-group">
+        <div class="group-row">
+          <span>Printer IP</span>
+          <input type="text" id="hp-ip-input" class="ip-input tabular" placeholder="e.g. 192.168.1.45" inputmode="decimal" />
+        </div>
+        <button class="group-action-btn" id="hp-open-ews" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="2" y1="12" x2="22" y2="12"/>
+            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+          </svg>
+          <span>Open HP WebScan Page in Safari</span>
+        </button>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);padding:8px 20px 0;line-height:1.4;">
+        Save your flatbed scan from HP's WebScan page to Photos or Files, then tap <strong>Upload</strong> to auto-crop and size it to 85.6 × 54.0 mm.
+      </p>
+    </div>
+  </div>
+
+  <!-- Page Setup Modal -->
+  <div class="modal-backdrop" id="modal-page">
+    <div class="apple-sheet">
+      <div class="sheet-grabber"></div>
+      <div class="sheet-header">
+        <span class="sheet-title">Page Setup</span>
+        <button class="sheet-done-btn" data-close="modal-page" type="button">Done</button>
+      </div>
+
+      <div class="group-label">Paper Size</div>
+      <div class="inset-group">
+        <div class="ios-segmented" id="seg-paper-size">
+          <button class="ios-seg-btn active" data-val="A4" type="button">A4</button>
+          <button class="ios-seg-btn" data-val="A5" type="button">A5</button>
+          <button class="ios-seg-btn" data-val="Legal" type="button">Legal</button>
+          <button class="ios-seg-btn" data-val="Letter" type="button">Letter</button>
+          <button class="ios-seg-btn" data-val="Custom" type="button">Custom</button>
+        </div>
+
+        <div id="custom-mm-rows" style="display:none">
+          <div class="group-row">
+            <span>Width (mm)</span>
+            <input type="number" id="custom-w-input" class="mm-input" value="210" min="50" max="1000" step="0.1" />
+          </div>
+          <div class="group-row">
+            <span>Height (mm)</span>
+            <input type="number" id="custom-h-input" class="mm-input" value="297" min="50" max="1000" step="0.1" />
+          </div>
+        </div>
+
+        <div class="group-row">
+          <span>Physical Dimensions</span>
+          <span id="page-dims-text" class="tabular" style="color:var(--text-secondary)">210.0 × 297.0 mm</span>
+        </div>
+      </div>
+
+      <div class="group-label">Orientation & Safe Print Margin</div>
+      <div class="inset-group">
+        <div class="ios-segmented" id="seg-orientation">
+          <button class="ios-seg-btn active" data-val="Portrait" type="button">Portrait</button>
+          <button class="ios-seg-btn" data-val="Landscape" type="button">Landscape</button>
+        </div>
+
+        <div class="ios-segmented" id="seg-margin">
+          <button class="ios-seg-btn" data-val="0" type="button">None (0 mm)</button>
+          <button class="ios-seg-btn active" data-val="4" type="button">HP Safe (4 mm)</button>
+          <button class="ios-seg-btn" data-val="10" type="button">10 mm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export Sheet Modal -->
+  <div class="modal-backdrop" id="modal-export">
+    <div class="apple-sheet">
+      <div class="sheet-grabber"></div>
+      <div class="sheet-header">
+        <span class="sheet-title">Export</span>
+        <button class="sheet-done-btn" data-close="modal-export" type="button">Done</button>
+      </div>
+
+      <div class="group-label">Document</div>
+      <div class="inset-group">
+        <button class="group-action-btn" id="exp-pdf" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+          </svg>
+          <span>Export PDF (300 DPI)</span>
+        </button>
+      </div>
+
+      <div class="group-label">Image</div>
+      <div class="inset-group">
+        <button class="group-action-btn" id="exp-jpg-300" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="3" width="18" height="18" rx="2"/>
+            <circle cx="8.5" cy="8.5" r="1.5"/>
+            <polyline points="21 15 16 10 5 21"/>
+          </svg>
+          <span>Export JPEG (300 DPI)</span>
+        </button>
+
+        <button class="group-action-btn" id="exp-jpg-150" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>Export JPEG (150 DPI)</span>
+        </button>
+
+        <button class="group-action-btn" id="exp-png-300" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+            <polyline points="2 17 12 22 22 17"/>
+            <polyline points="2 12 12 17 22 12"/>
+          </svg>
+          <span>Export PNG (300 DPI)</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-Screen 4-Corner Cropper Modal with Magnifier Loupe -->
+  <div id="crop-modal">
+    <div class="crop-top-bar">
+      <button class="crop-pill-btn" id="crop-cancel" type="button">Cancel</button>
+
+      <button class="crop-pill-btn" id="crop-auto" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/>
+        </svg>
+        <span>Auto Detect</span>
+      </button>
+
+      <button class="crop-done-btn" id="crop-done" type="button">Apply</button>
+    </div>
+
+    <div id="crop-stage">
+      <canvas id="crop-canvas"></canvas>
+      <div class="corner-handle" data-idx="0"><div class="corner-handle-dot"></div></div>
+      <div class="corner-handle" data-idx="1"><div class="corner-handle-dot"></div></div>
+      <div class="corner-handle" data-idx="2"><div class="corner-handle-dot"></div></div>
+      <div class="corner-handle" data-idx="3"><div class="corner-handle-dot"></div></div>
+      <canvas id="loupe-canvas" width="216" height="216"></canvas>
+    </div>
+
+    <div class="crop-filter-bar">
+      <div class="ios-segmented" id="seg-crop-filter">
+        <button class="ios-seg-btn" data-val="original" type="button">Original</button>
+        <button class="ios-seg-btn active" data-val="enhanced" type="button">Enhanced</button>
+        <button class="ios-seg-btn" data-val="bw" type="button">B&amp;W Document</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // =========================================================
+      // 1. Dynamic Apple Touch Icon Setup
+      // =========================================================
+      (function setupTouchIcon() {
+        try {
+          const c = document.createElement('canvas');
+          c.width = 180;
+          c.height = 180;
+          const ctx = c.getContext('2d');
+          const grad = ctx.createLinearGradient(0, 0, 180, 180);
+          grad.addColorStop(0, '#1C1C1E');
+          grad.addColorStop(1, '#2C2C2E');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, 180, 180);
+
+          ctx.fillStyle = '#FFFFFF';
+          if (ctx.roundRect) {
+            ctx.beginPath();
+            ctx.roundRect(34, 52, 112, 76, 12);
+            ctx.fill();
+          } else {
+            ctx.fillRect(34, 52, 112, 76);
+          }
+
+          ctx.fillStyle = '#007AFF';
+          ctx.beginPath();
+          ctx.arc(64, 84, 11, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillRect(50, 100, 28, 12);
+
+          ctx.fillStyle = '#8E8E93';
+          ctx.fillRect(90, 76, 40, 7);
+          ctx.fillRect(90, 90, 32, 7);
+          ctx.fillRect(90, 104, 36, 7);
+
+          const link = document.createElement('link');
+          link.rel = 'apple-touch-icon';
+          link.href = c.toDataURL('image/png');
+          document.head.appendChild(link);
+        } catch (_) {}
+      })();
+
+      // =========================================================
+      // 2. Physical Constants & Application State
+      // =========================================================
+      const ID1_WIDTH_MM = 85.60;
+      const ID1_HEIGHT_MM = 53.98;
+      const MM_TO_PT = 2.83464567;
+      const MM_TO_300DPI = 11.8110236;
+      const MM_TO_150DPI = 5.9055118;
+
+      const PAPER_SIZES = {
+        A4:     { w: 210.0, h: 297.0 },
+        A5:     { w: 148.0, h: 210.0 },
+        Legal:  { w: 215.9, h: 355.6 },
+        Letter: { w: 215.9, h: 279.4 },
+        Custom: { w: 210.0, h: 297.0 }
+      };
+
+      const state = {
+        paperSize: 'A4',
+        orientation: 'Portrait',
+        customW: 210.0,
+        customH: 297.0,
+        safeMarginMM: 4.0,
+        hpIP: localStorage.getItem('cardscan_hp_ip') || '',
+        items: [],          // { id, rawCanvas, quad, filter, warpedDataURL, widthMM, heightMM, cx, cy, rotation, lockID1, trim }
+        selectedId: null,
+        pendingQueue: [],
+        cropSession: null
+      };
+
+      const paperSheet = document.getElementById('paper-sheet');
+      const safeMarginGuide = document.getElementById('safe-margin-guide');
+      const snapV = document.getElementById('snap-v');
+      const snapH = document.getElementById('snap-h');
+      const emptyHint = document.getElementById('empty-hint');
+      const contextPill = document.getElementById('context-pill');
+      const btnExport = document.getElementById('btn-export');
+      const btnPrint = document.getElementById('btn-print');
+      const dockAlignStack = document.getElementById('dock-align-stack');
+      const dockAlignSide = document.getElementById('dock-align-side');
+      const stageViewport = document.getElementById('stage-viewport');
+
+      // =========================================================
+      // 3. Utilities & Toast
+      // =========================================================
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+      }
+
+      function getPageDimensionsMM() {
+        const base = state.paperSize === 'Custom'
+          ? { w: Math.max(50, state.customW || 210), h: Math.max(50, state.customH || 297) }
+          : PAPER_SIZES[state.paperSize];
+        return state.orientation === 'Portrait'
+          ? { widthMM: base.w, heightMM: base.h }
+          : { widthMM: base.h, heightMM: base.w };
+      }
+
+      function updateHPStatusUI() {
+        const dot = document.getElementById('hp-status-dot');
+        const label = document.getElementById('hp-status-label');
+        const ipInput = document.getElementById('hp-ip-input');
+        ipInput.value = state.hpIP;
+        if (state.hpIP.trim()) {
+          dot.classList.add('connected');
+          label.textContent = `HP (${state.hpIP.trim()})`;
+        } else {
+          dot.classList.remove('connected');
+          label.textContent = 'HP WebScan';
+        }
+      }
+
+      // =========================================================
+      // 4. Sheet Layout & Dynamic AirPrint @page CSS
+      // =========================================================
+      function layoutPaperSheet() {
+        const { widthMM, heightMM } = getPageDimensionsMM();
+        const aspect = widthMM / heightMM;
+
+        const rect = stageViewport.getBoundingClientRect();
+        const availW = Math.max(rect.width - 20, 120);
+        const availH = Math.max(rect.height - 24, 120);
+
+        let sheetW, sheetH;
+        if (availW / availH > aspect) {
+          sheetH = availH;
+          sheetW = availH * aspect;
+        } else {
+          sheetW = availW;
+          sheetH = availW / aspect;
+        }
+
+        paperSheet.style.width = `${sheetW}px`;
+        paperSheet.style.height = `${sheetH}px`;
+
+        if (state.safeMarginMM > 0) {
+          const insetX = sheetW * (state.safeMarginMM / widthMM);
+          const insetY = sheetH * (state.safeMarginMM / heightMM);
+          safeMarginGuide.style.display = 'block';
+          safeMarginGuide.style.left = `${insetX}px`;
+          safeMarginGuide.style.right = `${insetX}px`;
+          safeMarginGuide.style.top = `${insetY}px`;
+          safeMarginGuide.style.bottom = `${insetY}px`;
+        } else {
+          safeMarginGuide.style.display = 'none';
+        }
+
+        document.getElementById('page-format-label').textContent = `${state.paperSize} • ${state.orientation}`;
+        document.getElementById('page-dims-text').textContent = `${widthMM.toFixed(1)} × ${heightMM.toFixed(1)} mm`;
+
+        document.getElementById('dynamic-print-style').textContent = `
+          @page {
+            size: ${widthMM}mm ${heightMM}mm;
+            margin: 0;
+          }
+          @media print {
+            #print-mount {
+              width: ${widthMM}mm !important;
+              height: ${heightMM}mm !important;
+            }
+          }
+        `;
+
+        renderCards();
+      }
+
+      window.addEventListener('resize', layoutPaperSheet);
+
+      // =========================================================
+      // 5. Memory-Safe Image Ingestion (Max 2000px Longest Edge)
+      // =========================================================
+      function loadFileToCanvas(file) {
+        return new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            URL.revokeObjectURL(url);
+            const maxDim = 2000;
+            let w = img.naturalWidth;
+            let h = img.naturalHeight;
+            if (Math.max(w, h) > maxDim) {
+              const s = maxDim / Math.max(w, h);
+              w = Math.round(w * s);
+              h = Math.round(h * s);
+            }
+            const c = document.createElement('canvas');
+            c.width = w;
+            c.height = h;
+            const ctx = c.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(c);
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error('Image load failed'));
+          };
+          img.src = url;
+        });
+      }
+
+      // =========================================================
+      // 6. Adaptive Background-Distance Auto Edge Detection (240px)
+      // =========================================================
+      function detectCardQuad(sourceCanvas) {
+        const fallbackQuad = [
+          { x: 0.1, y: 0.1 },
+          { x: 0.9, y: 0.1 },
+          { x: 0.9, y: 0.9 },
+          { x: 0.1, y: 0.9 }
+        ];
+
+        try {
+          const maxSide = 240;
+          const scale = maxSide / Math.max(sourceCanvas.width, sourceCanvas.height);
+          const w = Math.max(48, Math.round(sourceCanvas.width * scale));
+          const h = Math.max(48, Math.round(sourceCanvas.height * scale));
+
+          const pCanvas = document.createElement('canvas');
+          pCanvas.width = w;
+          pCanvas.height = h;
+          const pCtx = pCanvas.getContext('2d', { willReadFrequently: true });
+          pCtx.drawImage(sourceCanvas, 0, 0, w, h);
+
+          const rgba = pCtx.getImageData(0, 0, w, h).data;
+          const total = w * h;
+
+          // 1) Sample 4 outer border strips to estimate background RGB
+          let bgR = 0, bgG = 0, bgB = 0, bgCount = 0;
+          const stripX = Math.max(2, Math.floor(w * 0.04));
+          const stripY = Math.max(2, Math.floor(h * 0.04));
+
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              if (x < stripX || x >= w - stripX || y < stripY || y >= h - stripY) {
+                const idx = (y * w + x) * 4;
+                bgR += rgba[idx];
+                bgG += rgba[idx + 1];
+                bgB += rgba[idx + 2];
+                bgCount++;
+              }
+            }
+          }
+          bgR /= Math.max(bgCount, 1);
+          bgG /= Math.max(bgCount, 1);
+          bgB /= Math.max(bgCount, 1);
+
+          // 2) Compute per-pixel Euclidean RGB color distance from background
+          const dist = new Float32Array(total);
+          let sum = 0;
+          for (let i = 0, p = 0; i < rgba.length; i += 4, p++) {
+            const dr = rgba[i] - bgR;
+            const dg = rgba[i + 1] - bgG;
+            const db = rgba[i + 2] - bgB;
+            const d = Math.sqrt(dr * dr + dg * dg + db * db);
+            dist[p] = d;
+            sum += d;
+          }
+
+          const mean = sum / total;
+          let sqDiffSum = 0;
+          for (let p = 0; p < total; p++) {
+            const diff = dist[p] - mean;
+            sqDiffSum += diff * diff;
+          }
+          const stdDev = Math.sqrt(sqDiffSum / total);
+
+          // 3) Adaptive threshold: mean + 1.2 * stdDev, clamped 22..75
+          const threshold = Math.min(Math.max(mean + 1.2 * stdDev, 22), 75);
+          const rawMask = new Uint8Array(total);
+          for (let p = 0; p < total; p++) {
+            if (dist[p] > threshold) rawMask[p] = 1;
+          }
+
+          // 4) 3x3 Erosion followed by 3x3 Dilation (morphological opening to strip noise)
+          const eroded = new Uint8Array(total);
+          for (let y = 1; y < h - 1; y++) {
+            const row = y * w;
+            for (let x = 1; x < w - 1; x++) {
+              const i = row + x;
+              if (
+                rawMask[i - w - 1] && rawMask[i - w] && rawMask[i - w + 1] &&
+                rawMask[i - 1]     && rawMask[i]     && rawMask[i + 1] &&
+                rawMask[i + w - 1] && rawMask[i + w] && rawMask[i + w + 1]
+              ) {
+                eroded[i] = 1;
+              }
+            }
+          }
+
+          const cleanMask = new Uint8Array(total);
+          for (let y = 1; y < h - 1; y++) {
+            const row = y * w;
+            for (let x = 1; x < w - 1; x++) {
+              const i = row + x;
+              if (
+                eroded[i - w - 1] || eroded[i - w] || eroded[i - w + 1] ||
+                eroded[i - 1]     || eroded[i]     || eroded[i + 1] ||
+                eroded[i + w - 1] || eroded[i + w] || eroded[i + w + 1]
+              ) {
+                cleanMask[i] = 1;
+              }
+            }
+          }
+
+          // 5) Find 4 extreme corners of the foreground mask
+          let minSum = Infinity, tl = null;
+          let maxDiff = -Infinity, tr = null;
+          let maxSum = -Infinity, br = null;
+          let minDiff = Infinity, bl = null;
+          let fgCount = 0;
+
+          for (let y = 1; y < h - 1; y++) {
+            const row = y * w;
+            for (let x = 1; x < w - 1; x++) {
+              if (!cleanMask[row + x]) continue;
+              fgCount++;
+              const s = x + y;
+              const d = x - y;
+              if (s < minSum) { minSum = s; tl = { x, y }; }
+              if (d > maxDiff) { maxDiff = d; tr = { x, y }; }
+              if (s > maxSum) { maxSum = s; br = { x, y }; }
+              if (d < minDiff) { minDiff = d; bl = { x, y }; }
+            }
+          }
+
+          if (!tl || !tr || !br || !bl) return fallbackQuad;
+
+          // Validate polygon area ratio (must be between 8% and 92% of image area)
+          const pts = [tl, tr, br, bl];
+          let area2 = 0;
+          for (let i = 0; i < 4; i++) {
+            const j = (i + 1) % 4;
+            area2 += pts[i].x * pts[j].y - pts[j].x * pts[i].y;
+          }
+          const polyAreaRatio = Math.abs(area2 * 0.5) / total;
+          if (polyAreaRatio < 0.08 || polyAreaRatio > 0.92) {
+            return fallbackQuad;
+          }
+
+          const clamp01 = v => Math.min(Math.max(v, 0.01), 0.99);
+          return [
+            { x: clamp01(tl.x / w), y: clamp01(tl.y / h) },
+            { x: clamp01(tr.x / w), y: clamp01(tr.y / h) },
+            { x: clamp01(br.x / w), y: clamp01(br.y / h) },
+            { x: clamp01(bl.x / w), y: clamp01(bl.y / h) }
+          ];
+        } catch (_) {
+          return fallbackQuad;
+        }
+      }
+
+      // =========================================================
+      // 7. 3x3 Inverse Homography & Bilinear Perspective Warp
+      // =========================================================
+      function computeHomography(dstW, dstH, srcPts) {
+        const dstPts = [
+          { x: 0, y: 0 },
+          { x: dstW, y: 0 },
+          { x: dstW, y: dstH },
+          { x: 0, y: dstH }
+        ];
+
+        const A = [];
+        const b = [];
+        for (let i = 0; i < 4; i++) {
+          const x = dstPts[i].x, y = dstPts[i].y;
+          const u = srcPts[i].x, v = srcPts[i].y;
+          A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]);
+          b.push(u);
+          A.push([0, 0, 0, x, y, 1, -v * x, -v * y]);
+          b.push(v);
+        }
+
+        const n = 8;
+        for (let col = 0; col < n; col++) {
+          let pivot = col;
+          for (let row = col + 1; row < n; row++) {
+            if (Math.abs(A[row][col]) > Math.abs(A[pivot][col])) pivot = row;
+          }
+          [A[col], A[pivot]] = [A[pivot], A[col]];
+          [b[col], b[pivot]] = [b[pivot], b[col]];
+
+          const div = A[col][col] || 1e-12;
+          for (let j = col; j < n; j++) A[col][j] /= div;
+          b[col] /= div;
+
+          for (let row = 0; row < n; row++) {
+            if (row !== col) {
+              const factor = A[row][col];
+              for (let j = col; j < n; j++) A[row][j] -= factor * A[col][j];
+              b[row] -= factor * b[col];
+            }
+          }
+        }
+
+        return [b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], 1];
+      }
+
+      function warpAndFilterCard(rawCanvas, quad, filterMode) {
+        const srcW = rawCanvas.width;
+        const srcH = rawCanvas.height;
+        const srcPts = quad.map(p => ({ x: p.x * srcW, y: p.y * srcH }));
+
+        const topW = Math.hypot(srcPts[1].x - srcPts[0].x, srcPts[1].y - srcPts[0].y);
+        const botW = Math.hypot(srcPts[2].x - srcPts[3].x, srcPts[2].y - srcPts[3].y);
+        const leftH = Math.hypot(srcPts[3].x - srcPts[0].x, srcPts[3].y - srcPts[0].y);
+        const rightH = Math.hypot(srcPts[2].x - srcPts[1].x, srcPts[2].y - srcPts[1].y);
+
+        const avgW = Math.max(10, (topW + botW) * 0.5);
+        const avgH = Math.max(10, (leftH + rightH) * 0.5);
+        const isLandscape = avgW >= avgH;
+
+        const dstW = isLandscape ? 1050 : 662;
+        const dstH = isLandscape ? 662 : 1050;
+
+        const H = computeHomography(dstW, dstH, srcPts);
+        const srcCtx = rawCanvas.getContext('2d', { willReadFrequently: true });
+        const srcData = srcCtx.getImageData(0, 0, srcW, srcH).data;
+
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = dstW;
+        outCanvas.height = dstH;
+        const outCtx = outCanvas.getContext('2d');
+        const outImg = outCtx.createImageData(dstW, dstH);
+        const dst = outImg.data;
+
+        const h0 = H[0], h1 = H[1], h2 = H[2];
+        const h3 = H[3], h4 = H[4], h5 = H[5];
+        const h6 = H[6], h7 = H[7], h8 = H[8];
+
+        for (let y = 0; y < dstH; y++) {
+          let numX = h1 * y + h2;
+          let numY = h4 * y + h5;
+          let den = h7 * y + h8;
+
+          for (let x = 0; x < dstW; x++) {
+            const invDen = 1.0 / (den || 1e-9);
+            const sx = numX * invDen;
+            const sy = numY * invDen;
+            const dstIdx = (y * dstW + x) * 4;
+
+            if (sx >= 0 && sx < srcW - 1 && sy >= 0 && sy < srcH - 1) {
+              const x0 = sx | 0;
+              const y0 = sy | 0;
+              const dx = sx - x0;
+              const dy = sy - y0;
+              const w00 = (1 - dx) * (1 - dy);
+              const w10 = dx * (1 - dy);
+              const w01 = (1 - dx) * dy;
+              const w11 = dx * dy;
+
+              const i00 = (y0 * srcW + x0) * 4;
+              const i10 = i00 + 4;
+              const i01 = i00 + srcW * 4;
+              const i11 = i01 + 4;
+
+              let r = srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11;
+              let g = srcData[i00 + 1] * w00 + srcData[i10 + 1] * w10 + srcData[i01 + 1] * w01 + srcData[i11 + 1] * w11;
+              let b = srcData[i00 + 2] * w00 + srcData[i10 + 2] * w10 + srcData[i01 + 2] * w01 + srcData[i11 + 2] * w11;
+
+              if (filterMode === 'enhanced') {
+                r = Math.min(255, Math.max(0, (r - 128) * 1.24 + 136));
+                g = Math.min(255, Math.max(0, (g - 128) * 1.24 + 136));
+                b = Math.min(255, Math.max(0, (b - 128) * 1.24 + 136));
+              } else if (filterMode === 'bw') {
+                const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                const bw = Math.min(255, Math.max(0, (lum - 128) * 1.65 + 142));
+                r = g = b = bw;
+              }
+
+              dst[dstIdx] = r;
+              dst[dstIdx + 1] = g;
+              dst[dstIdx + 2] = b;
+              dst[dstIdx + 3] = 255;
+            } else {
+              dst[dstIdx] = 255;
+              dst[dstIdx + 1] = 255;
+              dst[dstIdx + 2] = 255;
+              dst[dstIdx + 3] = 255;
+            }
+
+            numX += h0;
+            numY += h3;
+            den += h6;
+          }
+        }
+
+        outCtx.putImageData(outImg, 0, 0);
+        return outCanvas.toDataURL('image/jpeg', 0.94);
+      }
+
+      // =========================================================
+      // 8. Manual 4-Corner Cropper Modal + Offset Magnifier Loupe
+      // =========================================================
+      const cropModal = document.getElementById('crop-modal');
+      const cropStage = document.getElementById('crop-stage');
+      const cropCanvas = document.getElementById('crop-canvas');
+      const loupeCanvas = document.getElementById('loupe-canvas');
+      const handles = Array.from(document.querySelectorAll('.corner-handle'));
+
+      function openCropEditor({ targetItemId = null, rawCanvas, quad = null, filter = 'enhanced' }) {
+        state.cropSession = {
+          targetItemId,
+          rawCanvas,
+          quad: quad ? quad.map(p => ({ ...p })) : detectCardQuad(rawCanvas),
+          filter,
+          fitRect: { x: 0, y: 0, w: 1, h: 1 },
+          draggingIdx: null
+        };
+
+        document.querySelectorAll('#seg-crop-filter .ios-seg-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.val === filter);
+        });
+
+        cropModal.classList.add('open');
+        requestAnimationFrame(drawCropOverlay);
+      }
+
+      function drawCropOverlay() {
+        const session = state.cropSession;
+        if (!session) return;
+
+        const rect = cropStage.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        cropCanvas.width = rect.width * dpr;
+        cropCanvas.height = rect.height * dpr;
+
+        const ctx = cropCanvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, rect.width, rect.height);
+
+        const imgW = session.rawCanvas.width;
+        const imgH = session.rawCanvas.height;
+        const scale = Math.min(rect.width / imgW, rect.height / imgH);
+        const drawW = imgW * scale;
+        const drawH = imgH * scale;
+        const offX = (rect.width - drawW) * 0.5;
+        const offY = (rect.height - drawH) * 0.5;
+        session.fitRect = { x: offX, y: offY, w: drawW, h: drawH };
+
+        ctx.save();
+        if (session.filter === 'enhanced') {
+          ctx.filter = 'contrast(1.22) brightness(1.04)';
+        } else if (session.filter === 'bw') {
+          ctx.filter = 'grayscale(1) contrast(1.55) brightness(1.06)';
+        }
+        ctx.drawImage(session.rawCanvas, offX, offY, drawW, drawH);
+        ctx.restore();
+
+        const pts = session.quad.map(p => ({
+          x: offX + p.x * drawW,
+          y: offY + p.y * drawH
+        }));
+
+        // Dark mask outside the 4-point polygon
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.54)';
+        ctx.beginPath();
+        ctx.rect(offX, offY, drawW, drawH);
+        ctx.moveTo(pts[0].x, pts[0].y);
+        ctx.lineTo(pts[1].x, pts[1].y);
+        ctx.lineTo(pts[2].x, pts[2].y);
+        ctx.lineTo(pts[3].x, pts[3].y);
+        ctx.closePath();
+        ctx.fill('evenodd');
+        ctx.restore();
+
+        // Selection Polygon Outline
+        ctx.save();
+        ctx.strokeStyle = '#007AFF';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        ctx.lineTo(pts[1].x, pts[1].y);
+        ctx.lineTo(pts[2].x, pts[2].y);
+        ctx.lineTo(pts[3].x, pts[3].y);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+
+        handles.forEach((hEl, idx) => {
+          hEl.style.left = `${pts[idx].x}px`;
+          hEl.style.top = `${pts[idx].y}px`;
+        });
+
+        // Circular Magnifier Loupe offset 80px above active finger
+        if (session.draggingIdx !== null) {
+          const normPt = session.quad[session.draggingIdx];
+          const scrPt = pts[session.draggingIdx];
+          loupeCanvas.style.display = 'block';
+          loupeCanvas.style.left = `${Math.min(Math.max(scrPt.x, 60), rect.width - 60)}px`;
+          loupeCanvas.style.top = `${Math.max(scrPt.y - 80, 60)}px`;
+
+          const lCtx = loupeCanvas.getContext('2d');
+          const lw = loupeCanvas.width;
+          const lh = loupeCanvas.height;
+          lCtx.clearRect(0, 0, lw, lh);
+          lCtx.fillStyle = '#000';
+          lCtx.fillRect(0, 0, lw, lh);
+
+          const zoom = 2.6;
+          const srcFocusX = normPt.x * imgW;
+          const srcFocusY = normPt.y * imgH;
+          const sampleSpan = (lw / zoom) / scale;
+
+          lCtx.drawImage(
+            session.rawCanvas,
+            srcFocusX - sampleSpan * 0.5,
+            srcFocusY - sampleSpan * 0.5,
+            sampleSpan,
+            sampleSpan,
+            0, 0, lw, lh
+          );
+
+          lCtx.strokeStyle = '#007AFF';
+          lCtx.lineWidth = 2;
+          lCtx.beginPath();
+          lCtx.moveTo(lw * 0.5 - 16, lh * 0.5);
+          lCtx.lineTo(lw * 0.5 + 16, lh * 0.5);
+          lCtx.moveTo(lw * 0.5, lh * 0.5 - 16);
+          lCtx.lineTo(lw * 0.5, lh * 0.5 + 16);
+          lCtx.stroke();
+        } else {
+          loupeCanvas.style.display = 'none';
+        }
+      }
+
+      handles.forEach(hEl => {
+        const idx = Number(hEl.dataset.idx);
+        hEl.addEventListener('pointerdown', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          hEl.setPointerCapture(e.pointerId);
+          if (state.cropSession) {
+            state.cropSession.draggingIdx = idx;
+            drawCropOverlay();
+          }
+        });
+
+        hEl.addEventListener('pointermove', e => {
+          const session = state.cropSession;
+          if (!session || session.draggingIdx !== idx) return;
+          const stageRect = cropStage.getBoundingClientRect();
+          const px = e.clientX - stageRect.left;
+          const py = e.clientY - stageRect.top;
+          const { x, y, w, h } = session.fitRect;
+          session.quad[idx] = {
+            x: Math.min(Math.max((px - x) / Math.max(w, 1), 0), 1),
+            y: Math.min(Math.max((py - y) / Math.max(h, 1), 0), 1)
+          };
+          drawCropOverlay();
+        });
+
+        const endDrag = () => {
+          if (state.cropSession) {
+            state.cropSession.draggingIdx = null;
+            drawCropOverlay();
+          }
+        };
+        hEl.addEventListener('pointerup', endDrag);
+        hEl.addEventListener('pointercancel', endDrag);
+      });
+
+      document.getElementById('crop-auto').addEventListener('click', () => {
+        if (!state.cropSession) return;
+        state.cropSession.quad = detectCardQuad(state.cropSession.rawCanvas);
+        drawCropOverlay();
+      });
+
+      document.querySelectorAll('#seg-crop-filter .ios-seg-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (!state.cropSession) return;
+          document.querySelectorAll('#seg-crop-filter .ios-seg-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.cropSession.filter = btn.dataset.val;
+          drawCropOverlay();
+        });
+      });
+
+      document.getElementById('crop-cancel').addEventListener('click', () => {
+        cropModal.classList.remove('open');
+        state.cropSession = null;
+        processNextPendingImage();
+      });
+
+      document.getElementById('crop-done').addEventListener('click', () => {
+        const session = state.cropSession;
+        if (!session) return;
+
+        const warpedDataURL = warpAndFilterCard(session.rawCanvas, session.quad, session.filter);
+
+        if (session.targetItemId) {
+          const item = state.items.find(i => i.id === session.targetItemId);
+          if (item) {
+            item.quad = session.quad;
+            item.filter = session.filter;
+            item.warpedDataURL = warpedDataURL;
+          }
+        } else {
+          const yOffset = Math.min(0.28 + state.items.length * 0.24, 0.78);
+          const newItem = {
+            id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now() + Math.random()),
+            rawCanvas: session.rawCanvas,
+            quad: session.quad,
+            filter: session.filter,
+            warpedDataURL,
+            widthMM: ID1_WIDTH_MM,
+            heightMM: ID1_HEIGHT_MM,
+            cx: 0.5,
+            cy: yOffset,
+            rotation: 0,
+            lockID1: true,
+            trim: true
+          };
+          state.items.push(newItem);
+          state.selectedId = newItem.id;
+        }
+
+        cropModal.classList.remove('open');
+        state.cropSession = null;
+        renderCards();
+        processNextPendingImage();
+      });
+
+      async function enqueueFiles(fileList) {
+        const files = Array.from(fileList || []);
+        for (const f of files) {
+          try {
+            const canvas = await loadFileToCanvas(f);
+            state.pendingQueue.push(canvas);
+          } catch (_) {
+            showToast('Could not read image');
+          }
+        }
+        if (!state.cropSession) {
+          processNextPendingImage();
+        }
+      }
+
+      function processNextPendingImage() {
+        if (state.pendingQueue.length === 0) return;
+        const nextCanvas = state.pendingQueue.shift();
+        openCropEditor({ rawCanvas: nextCanvas });
+      }
+
+      // =========================================================
+      // 9. Freehand Sheet Canvas Rendering, Dragging & Resize Handle
+      // =========================================================
+      function renderCards() {
+        paperSheet.querySelectorAll('.placed-card').forEach(el => el.remove());
+
+        const hasItems = state.items.length > 0;
+        emptyHint.style.display = hasItems ? 'none' : 'flex';
+        btnExport.classList.toggle('disabled', !hasItems);
+        btnPrint.classList.toggle('disabled', !hasItems);
+        dockAlignStack.classList.toggle('disabled', !hasItems);
+        dockAlignSide.classList.toggle('disabled', !hasItems);
+
+        const { widthMM, heightMM } = getPageDimensionsMM();
+        const sheetW = parseFloat(paperSheet.style.width) || 300;
+        const sheetH = parseFloat(paperSheet.style.height) || 424;
+
+        state.items.forEach(item => {
+          const cardW = sheetW * (item.widthMM / widthMM);
+          const cardH = sheetH * (item.heightMM / heightMM);
+          const left = item.cx * sheetW - cardW * 0.5;
+          const top = item.cy * sheetH - cardH * 0.5;
+
+          const el = document.createElement('div');
+          el.className = 'placed-card';
+          if (item.trim) el.classList.add('trim-border');
+          if (!item.lockID1) el.classList.add('unlocked');
+          if (item.id === state.selectedId) el.classList.add('selected');
+          el.dataset.id = item.id;
+
+          el.style.width = `${cardW}px`;
+          el.style.height = `${cardH}px`;
+          el.style.left = `${left}px`;
+          el.style.top = `${top}px`;
+          el.style.transform = `rotate(${item.rotation}deg)`;
+
+          const img = document.createElement('img');
+          img.src = item.warpedDataURL;
+          img.draggable = false;
+          el.appendChild(img);
+
+          // Corner Resize Handle (visible when selected & ID Size Lock is OFF)
+          const resizeHandle = document.createElement('div');
+          resizeHandle.className = 'card-resize-handle';
+          const resizeDot = document.createElement('div');
+          resizeDot.className = 'card-resize-dot';
+          resizeHandle.appendChild(resizeDot);
+          el.appendChild(resizeHandle);
+
+          attachCardGestures(el, resizeHandle, item, sheetW, sheetH);
+          paperSheet.appendChild(el);
+        });
+
+        updateContextPill();
+      }
+
+      function updateContextPill() {
+        const selected = state.items.find(i => i.id === state.selectedId);
+        if (!selected) {
+          contextPill.classList.remove('visible');
+          return;
+        }
+
+        const { heightMM } = getPageDimensionsMM();
+        const sheetW = parseFloat(paperSheet.style.width) || 300;
+        const sheetH = parseFloat(paperSheet.style.height) || 424;
+        const cardH = sheetH * (selected.heightMM / heightMM);
+        const centerX = selected.cx * sheetW;
+        const centerY = selected.cy * sheetH;
+
+        document.getElementById('ctx-id-size').classList.toggle('active', selected.lockID1);
+        document.getElementById('ctx-trim').classList.toggle('active', selected.trim);
+
+        const clampedX = Math.min(Math.max(centerX, 130), sheetW - 130);
+        const topPos = centerY > 92
+          ? centerY - cardH * 0.5 - 50
+          : centerY + cardH * 0.5 + 14;
+
+        contextPill.style.left = `${clampedX}px`;
+        contextPill.style.top = `${topPos}px`;
+        contextPill.classList.add('visible');
+      }
+
+      function attachCardGestures(el, resizeHandle, item, sheetW, sheetH) {
+        // 1) Corner Resize Handle Pointer Events (when ID Size Lock is off)
+        let resizing = false;
+        let resizeStartClient = { x: 0, y: 0 };
+        let startWMM = item.widthMM;
+        let startHMM = item.heightMM;
+
+        resizeHandle.addEventListener('pointerdown', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (item.lockID1) return;
+          resizeHandle.setPointerCapture(e.pointerId);
+          resizing = true;
+          resizeStartClient = { x: e.clientX, y: e.clientY };
+          startWMM = item.widthMM;
+          startHMM = item.heightMM;
+          contextPill.classList.remove('visible');
+        });
+
+        resizeHandle.addEventListener('pointermove', e => {
+          if (!resizing) return;
+          e.stopPropagation();
+          const { widthMM, heightMM } = getPageDimensionsMM();
+          const dxMM = ((e.clientX - resizeStartClient.x) / sheetW) * widthMM;
+          const dyMM = ((e.clientY - resizeStartClient.y) / sheetH) * heightMM;
+          const aspect = startWMM / Math.max(startHMM, 1);
+
+          const newW = Math.min(Math.max(startWMM + dxMM, 25), widthMM * 0.96);
+          const newH = Math.min(Math.max(newW / aspect, 18), heightMM * 0.96);
+          item.widthMM = newW;
+          item.heightMM = newH;
+
+          const cardW = sheetW * (item.widthMM / widthMM);
+          const cardH = sheetH * (item.heightMM / heightMM);
+          el.style.width = `${cardW}px`;
+          el.style.height = `${cardH}px`;
+          el.style.left = `${item.cx * sheetW - cardW * 0.5}px`;
+          el.style.top = `${item.cy * sheetH - cardH * 0.5}px`;
+        });
+
+        const endResize = e => {
+          if (!resizing) return;
+          resizing = false;
+          updateContextPill();
+        };
+        resizeHandle.addEventListener('pointerup', endResize);
+        resizeHandle.addEventListener('pointercancel', endResize);
+
+        // 2) Card Body Freehand Drag & Magnetic Center Snapping
+        let dragging = false;
+        let dragStartClient = { x: 0, y: 0 };
+        let startCx = item.cx;
+        let startCy = item.cy;
+
+        el.addEventListener('pointerdown', e => {
+          if (e.target === resizeHandle) return;
+          e.preventDefault();
+          e.stopPropagation();
+          el.setPointerCapture(e.pointerId);
+
+          if (state.selectedId !== item.id) {
+            state.selectedId = item.id;
+            paperSheet.querySelectorAll('.placed-card').forEach(c => {
+              c.classList.toggle('selected', c.dataset.id === item.id);
+            });
+          }
+          contextPill.classList.remove('visible');
+
+          dragging = true;
+          dragStartClient = { x: e.clientX, y: e.clientY };
+          startCx = item.cx;
+          startCy = item.cy;
+        });
+
+        el.addEventListener('pointermove', e => {
+          if (!dragging) return;
+          const dx = e.clientX - dragStartClient.x;
+          const dy = e.clientY - dragStartClient.y;
+          let nx = startCx + dx / sheetW;
+          let ny = startCy + dy / sheetH;
+
+          // Magnetic center snap within 1.5% threshold
+          const nearV = Math.abs(nx - 0.5) < 0.015;
+          const nearH = Math.abs(ny - 0.5) < 0.015;
+          if (nearV) nx = 0.5;
+          if (nearH) ny = 0.5;
+
+          snapV.classList.toggle('visible', nearV);
+          snapH.classList.toggle('visible', nearH);
+
+          item.cx = Math.min(Math.max(nx, 0.04), 0.96);
+          item.cy = Math.min(Math.max(ny, 0.04), 0.96);
+
+          const { widthMM, heightMM } = getPageDimensionsMM();
+          const cardW = sheetW * (item.widthMM / widthMM);
+          const cardH = sheetH * (item.heightMM / heightMM);
+          el.style.left = `${item.cx * sheetW - cardW * 0.5}px`;
+          el.style.top = `${item.cy * sheetH - cardH * 0.5}px`;
+        });
+
+        const endDrag = () => {
+          if (!dragging) return;
+          dragging = false;
+          snapV.classList.remove('visible');
+          snapH.classList.remove('visible');
+          updateContextPill();
+        };
+        el.addEventListener('pointerup', endDrag);
+        el.addEventListener('pointercancel', endDrag);
+      }
+
+      // Deselect on empty stage/sheet tap
+      stageViewport.addEventListener('pointerdown', e => {
+        if (e.target === stageViewport || e.target === paperSheet) {
+          state.selectedId = null;
+          renderCards();
+        }
+      });
+
+      // Contextual Pill Button Handlers
+      document.getElementById('ctx-id-size').addEventListener('click', e => {
+        e.stopPropagation();
+        const item = state.items.find(i => i.id === state.selectedId);
+        if (!item) return;
+        item.lockID1 = !item.lockID1;
+        if (item.lockID1) {
+          item.widthMM = ID1_WIDTH_MM;
+          item.heightMM = ID1_HEIGHT_MM;
+          showToast('Locked to 85.6 × 54.0 mm');
+        } else {
+          showToast('Drag corner dot to resize');
+        }
+        renderCards();
+      });
+
+      document.getElementById('ctx-rotate').addEventListener('click', e => {
+        e.stopPropagation();
+        const item = state.items.find(i => i.id === state.selectedId);
+        if (!item) return;
+        item.rotation = (item.rotation + 90) % 360;
+        renderCards();
+      });
+
+      document.getElementById('ctx-trim').addEventListener('click', e => {
+        e.stopPropagation();
+        const item = state.items.find(i => i.id === state.selectedId);
+        if (!item) return;
+        item.trim = !item.trim;
+        renderCards();
+      });
+
+      document.getElementById('ctx-crop').addEventListener('click', e => {
+        e.stopPropagation();
+        const item = state.items.find(i => i.id === state.selectedId);
+        if (!item) return;
+        openCropEditor({
+          targetItemId: item.id,
+          rawCanvas: item.rawCanvas,
+          quad: item.quad,
+          filter: item.filter
+        });
+      });
+
+      document.getElementById('ctx-delete').addEventListener('click', e => {
+        e.stopPropagation();
+        state.items = state.items.filter(i => i.id !== state.selectedId);
+        state.selectedId = null;
+        renderCards();
+      });
+
+      // =========================================================
+      // 10. Alignment Presets: Stack (Top/Bottom) & Side by Side
+      // =========================================================
+      document.getElementById('dock-align-stack').addEventListener('click', () => {
+        if (state.items.length === 0) return;
+        const { heightMM } = getPageDimensionsMM();
+        const gapNorm = 10.0 / heightMM;
+        const cardHNorm = ID1_HEIGHT_MM / heightMM;
+        const count = state.items.length;
+        const totalH = count * cardHNorm + Math.max(0, count - 1) * gapNorm;
+        let curY = Math.max(0.14, (1.0 - totalH) * 0.5 + cardHNorm * 0.5);
+
+        state.items.forEach(item => {
+          item.widthMM = ID1_WIDTH_MM;
+          item.heightMM = ID1_HEIGHT_MM;
+          item.lockID1 = true;
+          item.rotation = 0;
+          item.cx = 0.5;
+          item.cy = Math.min(curY, 0.88);
+          curY += cardHNorm + gapNorm;
+        });
+
+        renderCards();
+        showToast('Stacked (85.6 × 54.0 mm)');
+      });
+
+      document.getElementById('dock-align-side').addEventListener('click', () => {
+        if (state.items.length === 0) return;
+        const { widthMM, heightMM } = getPageDimensionsMM();
+        const colGapMM = 8.0;
+        const rowGapMM = 10.0;
+
+        // 2-column horizontal arrangement (wraps to next row if >2 cards)
+        const cols = 2;
+        const rows = Math.ceil(state.items.length / cols);
+        const totalGridW = cols * ID1_WIDTH_MM + colGapMM;
+        const totalGridH = rows * ID1_HEIGHT_MM + (rows - 1) * rowGapMM;
+
+        const startXMM = (widthMM - totalGridW) * 0.5 + ID1_WIDTH_MM * 0.5;
+        const startYMM = Math.max(ID1_HEIGHT_MM * 0.5 + 10, (heightMM - totalGridH) * 0.5 + ID1_HEIGHT_MM * 0.5);
+
+        state.items.forEach((item, idx) => {
+          const col = idx % cols;
+          const row = Math.floor(idx / cols);
+          const centerXMM = startXMM + col * (ID1_WIDTH_MM + colGapMM);
+          const centerYMM = startYMM + row * (ID1_HEIGHT_MM + rowGapMM);
+
+          item.widthMM = ID1_WIDTH_MM;
+          item.heightMM = ID1_HEIGHT_MM;
+          item.lockID1 = true;
+          item.rotation = 0;
+          item.cx = Math.min(Math.max(centerXMM / widthMM, 0.05), 0.95);
+          item.cy = Math.min(Math.max(centerYMM / heightMM, 0.05), 0.95);
+        });
+
+        renderCards();
+        showToast('Side by Side (85.6 × 54.0 mm)');
+      });
+
+      // =========================================================
+      // 11. Pure-JS 300 DPI PDF 1.4 Builder, Export & iOS AirPrint
+      // =========================================================
+      async function renderFullResSheetCanvas(dpi) {
+        const { widthMM, heightMM } = getPageDimensionsMM();
+        const factor = dpi >= 300 ? MM_TO_300DPI : MM_TO_150DPI;
+        const pxW = Math.round(widthMM * factor);
+        const pxH = Math.round(heightMM * factor);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = pxW;
+        canvas.height = pxH;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, pxW, pxH);
+
+        for (const item of state.items) {
+          const img = await new Promise(resolve => {
+            const im = new Image();
+            im.onload = () => resolve(im);
+            im.src = item.warpedDataURL;
+          });
+
+          const cardW = pxW * (item.widthMM / widthMM);
+          const cardH = pxH * (item.heightMM / heightMM);
+          const cx = item.cx * pxW;
+          const cy = item.cy * pxH;
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate((item.rotation * Math.PI) / 180);
+          ctx.drawImage(img, -cardW * 0.5, -cardH * 0.5, cardW, cardH);
+
+          if (item.trim) {
+            ctx.strokeStyle = 'rgba(110, 110, 115, 0.75)';
+            ctx.lineWidth = Math.max(1, pxW / 1240);
+            ctx.strokeRect(-cardW * 0.5, -cardH * 0.5, cardW, cardH);
+          }
+          ctx.restore();
+        }
+
+        return canvas;
+      }
+
+      /**
+       * Pure JavaScript binary %PDF-1.4 generator embedding a 300 DPI JPEG
+       * at exact physical PostScript point dimensions (mm * 2.83464567).
+       */
+      function buildPDFBlobFromJPEG(jpegDataURL, widthMM, heightMM, pxW, pxH) {
+        const base64 = jpegDataURL.split(',')[1];
+        const binStr = atob(base64);
+        const imgBytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) imgBytes[i] = binStr.charCodeAt(i);
+
+        const ptW = (widthMM * MM_TO_PT).toFixed(2);
+        const ptH = (heightMM * MM_TO_PT).toFixed(2);
+
+        const enc = new TextEncoder();
+        const chunks = [];
+        const offsets = [0];
+        let byteLen = 0;
+
+        const pushStr = s => {
+          const b = enc.encode(s);
+          chunks.push(b);
+          byteLen += b.length;
+        };
+        const pushBytes = b => {
+          chunks.push(b);
+          byteLen += b.length;
+        };
+
+        pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
+
+        // 1 0 obj: Catalog
+        offsets.push(byteLen);
+        pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+        // 2 0 obj: Pages
+        offsets.push(byteLen);
+        pushStr('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
+
+        // 3 0 obj: Page with exact MediaBox in PostScript points
+        offsets.push(byteLen);
+        pushStr(`3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${ptW} ${ptH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`);
+
+        // 4 0 obj: Embedded 300 DPI JPEG Image XObject
+        offsets.push(byteLen);
+        pushStr(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${pxW} /Height ${pxH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >>\nstream\n`);
+        pushBytes(imgBytes);
+        pushStr('\nendstream\nendobj\n');
+
+        // 5 0 obj: Content Stream
+        const contentStream = `q\n${ptW} 0 0 ${ptH} 0 0 cm\n/Im0 Do\nQ\n`;
+        offsets.push(byteLen);
+        pushStr(`5 0 obj\n<< /Length ${contentStream.length} >>\nstream\n${contentStream}endstream\nendobj\n`);
+
+        // Cross-Reference Table
+        const xrefStart = byteLen;
+        pushStr(`xref\n0 ${offsets.length}\n`);
+        pushStr('0000000000 65535 f \n');
+        for (let i = 1; i < offsets.length; i++) {
+          pushStr(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`);
+        }
+        pushStr(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`);
+
+        return new Blob(chunks, { type: 'application/pdf' });
+      }
+
+      async function shareOrDownloadBlob(blob, filename) {
+        const file = new File([blob], filename, { type: blob.type });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title: filename });
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        showToast(`Saved ${filename}`);
+      }
+
+      async function triggerAirPrint() {
+        if (state.items.length === 0) return;
+        state.selectedId = null;
+        renderCards();
+
+        showToast('Preparing 300 DPI Sheet…');
+        const { widthMM, heightMM } = getPageDimensionsMM();
+        const sheetCanvas = await renderFullResSheetCanvas(300);
+        const jpegDataURL = sheetCanvas.toDataURL('image/jpeg', 0.94);
+
+        // In iOS Home Screen standalone mode, Apple blocks window.print() — open iOS Share Sheet with 300 DPI PDF
+        if (window.navigator.standalone === true) {
+          const pdfBlob = buildPDFBlobFromJPEG(
+            jpegDataURL,
+            widthMM,
+            heightMM,
+            sheetCanvas.width,
+            sheetCanvas.height
+          );
+          await shareOrDownloadBlob(pdfBlob, `Print_ID_Sheet_${state.paperSize}.pdf`);
+          return;
+        }
+
+        const printMount = document.getElementById('print-mount');
+        printMount.innerHTML = '';
+        printMount.style.width = `${widthMM}mm`;
+        printMount.style.height = `${heightMM}mm`;
+
+        const img = document.createElement('img');
+        img.src = jpegDataURL;
+        printMount.appendChild(img);
+
+        if (img.decode) {
+          try { await img.decode(); } catch (_) {}
+        }
+
+        window.print();
+      }
+
+      // =========================================================
+      // 12. Modals, File Listeners & Export Controls
+      // =========================================================
+      function openModal(id) {
+        document.getElementById(id).classList.add('open');
+      }
+
+      function closeModal(id) {
+        document.getElementById(id).classList.remove('open');
+      }
+
+      document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
+        backdrop.addEventListener('click', e => {
+          if (e.target === backdrop) backdrop.classList.remove('open');
+        });
+      });
+
+      document.querySelectorAll('[data-close]').forEach(btn => {
+        btn.addEventListener('click', () => closeModal(btn.dataset.close));
+      });
+
+      document.getElementById('btn-hp-scanner').addEventListener('click', () => openModal('modal-hp'));
+      document.getElementById('btn-page-setup').addEventListener('click', () => openModal('modal-page'));
+      document.getElementById('btn-export').addEventListener('click', () => openModal('modal-export'));
+      document.getElementById('btn-print').addEventListener('click', triggerAirPrint);
+
+      document.getElementById('hp-upload-label').addEventListener('click', () => {
+        closeModal('modal-hp');
+      });
+
+      document.getElementById('input-camera').addEventListener('change', e => {
+        enqueueFiles(e.target.files);
+        e.target.value = '';
+      });
+
+      document.getElementById('input-upload').addEventListener('change', e => {
+        enqueueFiles(e.target.files);
+        e.target.value = '';
+      });
+
+      // HP WebScan IP persistence & launch
+      document.getElementById('hp-ip-input').addEventListener('input', e => {
+        state.hpIP = e.target.value.trim();
+        localStorage.setItem('cardscan_hp_ip', state.hpIP);
+        updateHPStatusUI();
+      });
+
+      document.getElementById('hp-open-ews').addEventListener('click', () => {
+        const ip = state.hpIP.trim();
+        if (!ip) {
+          showToast('Enter your HP printer IP first');
+          document.getElementById('hp-ip-input').focus();
+          return;
+        }
+        const url = ip.startsWith('http') ? ip : `http://${ip}`;
+        window.open(url, '_blank', 'noopener');
+      });
+
+      // Page Setup Controls
+      document.querySelectorAll('#seg-paper-size .ios-seg-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#seg-paper-size .ios-seg-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.paperSize = btn.dataset.val;
+          document.getElementById('custom-mm-rows').style.display = state.paperSize === 'Custom' ? 'block' : 'none';
+          layoutPaperSheet();
+        });
+      });
+
+      document.getElementById('custom-w-input').addEventListener('input', e => {
+        state.customW = parseFloat(e.target.value) || 210;
+        layoutPaperSheet();
+      });
+
+      document.getElementById('custom-h-input').addEventListener('input', e => {
+        state.customH = parseFloat(e.target.value) || 297;
+        layoutPaperSheet();
+      });
+
+      document.querySelectorAll('#seg-orientation .ios-seg-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#seg-orientation .ios-seg-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.orientation = btn.dataset.val;
+          layoutPaperSheet();
+        });
+      });
+
+      document.querySelectorAll('#seg-margin .ios-seg-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#seg-margin .ios-seg-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.safeMarginMM = parseFloat(btn.dataset.val);
+          layoutPaperSheet();
+        });
+      });
+
+      // Export Modal Buttons
+      document.getElementById('exp-pdf').addEventListener('click', async () => {
+        closeModal('modal-export');
+        showToast('Generating 300 DPI PDF…');
+        const { widthMM, heightMM } = getPageDimensionsMM();
+        const canvas = await renderFullResSheetCanvas(300);
+        const jpegDataURL = canvas.toDataURL('image/jpeg', 0.92);
+        const pdfBlob = buildPDFBlobFromJPEG(jpegDataURL, widthMM, heightMM, canvas.width, canvas.height);
+        await shareOrDownloadBlob(pdfBlob, `ID_Sheet_${state.paperSize}.pdf`);
+      });
+
+      document.getElementById('exp-jpg-300').addEventListener('click', async () => {
+        closeModal('modal-export');
+        showToast('Rendering 300 DPI JPEG…');
+        const canvas = await renderFullResSheetCanvas(300);
+        canvas.toBlob(blob => {
+          if (blob) shareOrDownloadBlob(blob, `ID_Sheet_${state.paperSize}_300DPI.jpg`);
+        }, 'image/jpeg', 0.92);
+      });
+
+      document.getElementById('exp-jpg-150').addEventListener('click', async () => {
+        closeModal('modal-export');
+        showToast('Rendering 150 DPI JPEG…');
+        const canvas = await renderFullResSheetCanvas(150);
+        canvas.toBlob(blob => {
+          if (blob) shareOrDownloadBlob(blob, `ID_Sheet_${state.paperSize}_150DPI.jpg`);
+        }, 'image/jpeg', 0.85);
+      });
+
+      document.getElementById('exp-png-300').addEventListener('click', async () => {
+        closeModal('modal-export');
+        showToast('Rendering 300 DPI PNG…');
+        const canvas = await renderFullResSheetCanvas(300);
+        canvas.toBlob(blob => {
+          if (blob) shareOrDownloadBlob(blob, `ID_Sheet_${state.paperSize}_300DPI.png`);
+        }, 'image/png');
+      });
+
+      // Initialize App
+      updateHPStatusUI();
+      layoutPaperSheet();
+    })();
+  </script>
+</body>
+</html>
